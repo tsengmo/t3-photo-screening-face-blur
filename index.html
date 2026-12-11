@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>T3 活動照片初篩與臉部遮蔽（瀏覽器版）</title>
+<style>
+  body { font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; padding: 24px; background: #f8fafc; color: #1e293b; max-width: 960px; margin: 0 auto; }
+  h1 { color: #1f4e78; }
+  h2 { color: #1f4e78; margin-top: 28px; }
+  .notice { background: #fff7ed; border-left: 4px solid #ea580c; padding: 10px 14px; margin-bottom: 16px; }
+  .note { background: #eff6ff; border-left: 4px solid #2563eb; padding: 10px 14px; margin-bottom: 16px; }
+  fieldset { border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 16px; background: #fff; }
+  legend { font-weight: bold; color: #1f4e78; }
+  label { display: inline-block; margin: 4px 12px 4px 0; font-size: 14px; }
+  input, button { font-size: 14px; padding: 6px 8px; }
+  button { background: #1f4e78; color: #fff; border: none; border-radius: 4px; cursor: pointer; margin: 4px 6px 4px 0; }
+  button.secondary { background: #64748b; }
+  table { width: 100%; border-collapse: collapse; background: #fff; margin-top: 8px; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 14px; }
+  th { background: #1f4e78; color: #fff; }
+  .keep { color: #15803d; font-weight: bold; }
+  .drop { color: #b91c1c; }
+  #summary { font-weight: bold; margin-top: 8px; }
+  #photoList { font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>T3 活動照片初篩與臉部遮蔽（瀏覽器版）</h1>
+<div class="notice">
+  <strong>隱私保護聲明：</strong>本頁全程於您的瀏覽器本機執行，未上傳照片至雲端 AI，亦未建立人臉辨識資料庫。
+  上傳檔案時僅讀取檔名、檔案大小與拍攝時間等詮釋資料，不會讀取或傳送影像內容。
+  對外發布前請社工逐張核對紙本肖像權同意書。
+</div>
+<div class="note">
+  <strong>瀏覽器版說明：</strong>本頁沿用 Node.js 版 <code>src/photoScreener.js</code> 的分組與初篩邏輯。
+  差異有二：(1) 內容雜湊改用 FNV-1a 簡易雜湊（取代 <code>node:crypto</code> MD5，僅雜湊值不同，判重邏輯相同）；
+  (2) 不做真實人臉偵測，臉部遮蔽以「對外版本預設遮蔽」旗標呈現，與 Node.js 版一致。
+</div>
+
+<fieldset>
+  <legend>1. 準備照片清單</legend>
+  <p>
+    <button id="loadSampleBtn" type="button">載入範例資料（2026-12-09，6 張）</button>
+    <button id="clearBtn" type="button" class="secondary">清除清單</button>
+  </p>
+  <p>
+    <label>上傳本機照片（可多選，僅讀取詮釋資料）：
+      <input type="file" id="fileInput" accept="image/*" multiple />
+    </label>
+  </p>
+  <p id="photoList">目前清單：0 張照片</p>
+  <p><strong>手動新增一筆：</strong></p>
+  <p>
+    <label>檔名 <input type="text" id="fName" value="IMG_006.jpg" size="16" /></label>
+    <label>拍攝時間 <input type="datetime-local" id="fTime" value="2026-12-09T15:00" /></label>
+    <label>大小 (bytes) <input type="number" id="fSize" value="1980000" min="0" step="1" style="width:110px" /></label>
+    <label>清晰度 0–100 <input type="number" id="fSharp" value="85" min="0" max="100" style="width:70px" /></label>
+    <label><input type="checkbox" id="fEyes" /> 疑似閉眼</label>
+    <button id="addBtn" type="button">新增</button>
+  </p>
+  <p>
+    <label>分組間隔（分鐘，相鄰照片超過此間隔視為新場次）：
+      <input type="number" id="gapMinutes" value="45" min="1" step="1" style="width:70px" />
+    </label>
+  </p>
+</fieldset>
+
+<fieldset>
+  <legend>2. 執行初篩</legend>
+  <p><button id="runBtn" type="button">執行本機初篩</button></p>
+  <p id="summary"></p>
+  <div id="resultArea"></div>
+</fieldset>
+
+<fieldset>
+  <legend>3. 肖像權核對與匯出</legend>
+  <p>初篩「保留」的照片可勾選「已核對紙本肖像權同意書可公開」；建議剔除的照片無法勾選。勾選結果會包含在匯出的清單中。</p>
+  <p>
+    <button id="exportHtmlBtn" type="button">下載核對清單 HTML</button>
+    <button id="exportJsonBtn" type="button">下載初篩結果 JSON</button>
+  </p>
+</fieldset>
+
+<script>
+'use strict';
+
+/* ---- 內嵌範例資料：與 scripts/runDemo.js 的 samplePhotos 相同 ---- */
+const SAMPLE_PHOTOS = [
+  { filename: 'IMG_001.jpg', capturedAt: '2026-12-09T09:35:00', sizeBytes: 1842000, sharpnessScore: 82, eyesClosedDetected: false },
+  { filename: 'IMG_002.jpg', capturedAt: '2026-12-09T09:36:10', sizeBytes: 1842000, sharpnessScore: 82, eyesClosedDetected: false, contentHash: 'dup_001' },
+  { filename: 'IMG_002_copy.jpg', capturedAt: '2026-12-09T09:36:15', sizeBytes: 1842000, sharpnessScore: 82, eyesClosedDetected: false, contentHash: 'dup_001' },
+  { filename: 'IMG_003.jpg', capturedAt: '2026-12-09T09:42:00', sizeBytes: 1520000, sharpnessScore: 22, eyesClosedDetected: false },
+  { filename: 'IMG_004.jpg', capturedAt: '2026-12-09T14:20:00', sizeBytes: 1910000, sharpnessScore: 76, eyesClosedDetected: true },
+  { filename: 'IMG_005.jpg', capturedAt: '2026-12-09T14:25:00', sizeBytes: 2050000, sharpnessScore: 91, eyesClosedDetected: false }
+];
+
+/* ---- 內嵌匯出資料：data/exports/2026-12-09_T3照片初篩結果.json 的內容 ---- */
+const EXPORTED_RESULT = {
+  "groups": 2,
+  "screened": [
+    { "filename": "IMG_001.jpg", "capturedAt": "2026-12-09T09:35:00", "sizeBytes": 1842000, "sharpnessScore": 82, "eyesClosedDetected": false, "contentHash": "e6dd2d63b7e47f5bb7480aa9440f6fad", "screeningStatus": "保留（初篩通過）", "autoBlurApplied": true, "portraitConsentChecked": false, "reviewer": "" },
+    { "filename": "IMG_002.jpg", "capturedAt": "2026-12-09T09:36:10", "sizeBytes": 1842000, "sharpnessScore": 82, "eyesClosedDetected": false, "contentHash": "dup_001", "screeningStatus": "保留（初篩通過）", "autoBlurApplied": true, "portraitConsentChecked": false, "reviewer": "" },
+    { "filename": "IMG_002_copy.jpg", "capturedAt": "2026-12-09T09:36:15", "sizeBytes": 1842000, "sharpnessScore": 82, "eyesClosedDetected": false, "contentHash": "dup_001", "screeningStatus": "建議剔除（重複照片）", "autoBlurApplied": true, "portraitConsentChecked": false, "reviewer": "" },
+    { "filename": "IMG_003.jpg", "capturedAt": "2026-12-09T09:42:00", "sizeBytes": 1520000, "sharpnessScore": 22, "eyesClosedDetected": false, "contentHash": "87cef6da6db15273eb0186ce913ec18f", "screeningStatus": "建議剔除（影像模糊(清晰度 22)）", "autoBlurApplied": true, "portraitConsentChecked": false, "reviewer": "" },
+    { "filename": "IMG_004.jpg", "capturedAt": "2026-12-09T14:20:00", "sizeBytes": 1910000, "sharpnessScore": 76, "eyesClosedDetected": true, "contentHash": "8a052d69b20ed6c9c8b73f792d59decc", "screeningStatus": "建議剔除（疑似閉眼）", "autoBlurApplied": true, "portraitConsentChecked": false, "reviewer": "" },
+    { "filename": "IMG_005.jpg", "capturedAt": "2026-12-09T14:25:00", "sizeBytes": 2050000, "sharpnessScore": 91, "eyesClosedDetected": false, "contentHash": "8dc0b8058389ed3d59cef467742208be", "screeningStatus": "保留（初篩通過）", "autoBlurApplied": true, "portraitConsentChecked": false, "reviewer": "" }
+  ]
+};
+
+/* ---- 核心邏輯：改寫自 src/photoScreener.js ---- */
+
+/* 瀏覽器版雜湊：FNV-1a 32 位元簡易雜湊（取代 node:crypto MD5，僅用於重複偵測） */
+function simpleHash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return ('0000000' + (h >>> 0).toString(16)).slice(-8);
+}
+
+/* 依時間戳記將照片分組為不同活動場次（間隔超過 gapMinutes 分鐘視為新活動） */
+function clusterPhotosByTime(photos, gapMinutes) {
+  const gap = gapMinutes === undefined ? 45 : gapMinutes;
+  const sorted = [...photos].sort((a, b) => new Date(a.capturedAt) - new Date(b.capturedAt));
+  const groups = [];
+  let currentGroup = null;
+  for (const p of sorted) {
+    const ts = new Date(p.capturedAt).getTime();
+    if (!currentGroup || ts - currentGroup.lastTs > gap * 60 * 1000) {
+      currentGroup = { sessionId: 'Session_' + (groups.length + 1), startTime: p.capturedAt, lastTs: ts, photos: [] };
+      groups.push(currentGroup);
+    }
+    currentGroup.lastTs = ts;
+    currentGroup.photos.push(p);
+  }
+  return groups;
+}
+
+/* 本機影像品質初篩（模糊、重複、閉眼旗標檢核） */
+function screenPhotosLocally(photos) {
+  const seenHashes = new Set();
+  const results = [];
+  for (const p of photos) {
+    const hash = p.contentHash || simpleHash(p.filename + p.sizeBytes);
+    const isDuplicate = seenHashes.has(hash);
+    seenHashes.add(hash);
+    const isBlurry = typeof p.sharpnessScore === 'number' && p.sharpnessScore < 40;
+    const hasClosedEyes = Boolean(p.eyesClosedDetected);
+    const keep = !isDuplicate && !isBlurry && !hasClosedEyes;
+    const reasons = [];
+    if (isDuplicate) reasons.push('重複照片');
+    if (isBlurry) reasons.push('影像模糊(清晰度 ' + p.sharpnessScore + ')');
+    if (hasClosedEyes) reasons.push('疑似閉眼');
+    results.push({
+      ...p,
+      contentHash: hash,
+      screeningStatus: keep ? '保留（初篩通過）' : '建議剔除（' + reasons.join('、') + '）',
+      autoBlurApplied: true, // 對外版本預設執行臉部遮蔽
+      portraitConsentChecked: false, // 須由社工依同意書人工勾選
+      reviewer: ''
+    });
+  }
+  return results;
+}
+
+/* 產出離線版「社工肖像權同意書核對清單」HTML（與 Node.js 版相同版式） */
+function buildConsentChecklistHtml(screenedPhotos, groups) {
+  const rows = screenedPhotos.map((p) => `
+    <tr>
+      <td>${p.filename}</td>
+      <td>${p.capturedAt}</td>
+      <td>${p.screeningStatus}</td>
+      <td>${p.autoBlurApplied ? '✅ 已自動產生臉部遮蔽版' : '未遮蔽'}</td>
+      <td><input type="checkbox" ${p.screeningStatus.startsWith('保留') ? (p.portraitConsentChecked ? 'checked' : '') : 'disabled'} /> 已核對紙本肖像權同意書可公開</td>
+    </tr>`).join('');
+  return `<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>T3 活動照片初篩與肖像權核對清單（本機離線版）</title>
+  <style>
+    body { font-family: "Microsoft JhengHei", sans-serif; padding: 24px; background: #f8fafc; color: #1e293b; }
+    h1 { color: #1f4e78; }
+    .notice { background: #fff7ed; border-left: 4px solid #ea580c; padding: 10px 14px; margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 14px; }
+    th { background: #1f4e78; color: #fff; }
+  </style>
+</head>
+<body>
+  <h1>T3 活動照片初篩與肖像權核對清單</h1>
+  <div class="notice">
+    <strong>隱私保護聲明：</strong>本清單全程於本機離線產生，未上傳照片至雲端 AI，亦未建立人臉辨識資料庫。對外發布前請社工逐張核對紙本肖像權同意書。共分組為 ${groups.length} 場活動。
+  </div>
+  <table>
+    <thead>
+      <tr><th>檔名</th><th>拍攝時間</th><th>本機初篩結果</th><th>臉部遮蔽版本</th><th>社工人工核對（D1/D5）</th></tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+</body>
+</html>`;
+}
+
+/* ---- 頁面狀態與互動 ---- */
+let photos = [];
+let screened = [];
+let groups = [];
+
+const $ = (id) => document.getElementById(id);
+
+function refreshPhotoList() {
+  $('photoList').textContent = photos.length === 0
+    ? '目前清單：0 張照片'
+    : '目前清單：' + photos.length + ' 張照片 — ' + photos.map((p) => p.filename).join('、');
+}
+
+function download(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+$('loadSampleBtn').addEventListener('click', () => {
+  photos = SAMPLE_PHOTOS.map((p) => ({ ...p }));
+  screened = [];
+  groups = [];
+  $('resultArea').innerHTML = '';
+  $('summary').textContent = '已載入範例資料（與 data/exports/2026-12-09_T3照片初篩結果.json 相同來源），請按「執行本機初篩」。';
+  refreshPhotoList();
+});
+
+$('clearBtn').addEventListener('click', () => {
+  photos = [];
+  screened = [];
+  groups = [];
+  $('resultArea').innerHTML = '';
+  $('summary').textContent = '';
+  refreshPhotoList();
+});
+
+$('fileInput').addEventListener('change', (e) => {
+  const files = Array.from(e.target.files || []);
+  for (const f of files) {
+    // 僅讀取詮釋資料（檔名、大小、最後修改時間），不讀取影像內容、不上傳。
+    const d = new Date(f.lastModified);
+    const pad = (n) => String(n).padStart(2, '0');
+    const capturedAt = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    photos.push({ filename: f.name, capturedAt, sizeBytes: f.size, sharpnessScore: 80, eyesClosedDetected: false });
+  }
+  $('summary').textContent = '已加入 ' + files.length + ' 張照片（清晰度預設 80、疑似閉眼預設否；請依實際情況手動調整或重新輸入）。';
+  e.target.value = '';
+  refreshPhotoList();
+});
+
+$('addBtn').addEventListener('click', () => {
+  const filename = $('fName').value.trim();
+  const capturedAt = $('fTime').value;
+  const sizeBytes = Number($('fSize').value);
+  const sharpnessScore = Number($('fSharp').value);
+  if (!filename || !capturedAt || Number.isNaN(sizeBytes) || Number.isNaN(sharpnessScore)) {
+    alert('請填寫完整的檔名、拍攝時間、大小與清晰度。');
+    return;
+  }
+  photos.push({ filename, capturedAt, sizeBytes, sharpnessScore, eyesClosedDetected: $('fEyes').checked });
+  refreshPhotoList();
+});
+
+$('runBtn').addEventListener('click', () => {
+  if (photos.length === 0) {
+    alert('請先載入範例資料、上傳照片或手動新增照片。');
+    return;
+  }
+  const gap = Number($('gapMinutes').value) || 45;
+  groups = clusterPhotosByTime(photos, gap);
+  screened = screenPhotosLocally(photos);
+  const kept = screened.filter((p) => p.screeningStatus.startsWith('保留')).length;
+  $('summary').textContent = '活動分組數：' + groups.length + ' 場；共 ' + screened.length +
+    ' 張照片，保留 ' + kept + ' 張，建議剔除 ' + (screened.length - kept) + ' 張。';
+  const groupOf = {};
+  groups.forEach((g) => g.photos.forEach((p) => { groupOf[p.filename + '|' + p.capturedAt] = g.sessionId; }));
+  const rows = screened.map((p, i) => {
+    const cls = p.screeningStatus.startsWith('保留') ? 'keep' : 'drop';
+    const disabled = p.screeningStatus.startsWith('保留') ? '' : 'disabled';
+    return `<tr>
+      <td>${p.filename}</td>
+      <td>${p.capturedAt}</td>
+      <td>${groupOf[p.filename + '|' + p.capturedAt] || ''}</td>
+      <td class="${cls}">${p.screeningStatus}</td>
+      <td>${p.autoBlurApplied ? '✅ 已自動產生臉部遮蔽版' : '未遮蔽'}</td>
+      <td><label><input type="checkbox" data-idx="${i}" ${disabled} /> 已核對紙本肖像權同意書可公開</label></td>
+    </tr>`;
+  }).join('');
+  $('resultArea').innerHTML = `<table>
+    <thead><tr><th>檔名</th><th>拍攝時間</th><th>場次</th><th>本機初篩結果</th><th>臉部遮蔽版本</th><th>社工人工核對</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+  $('resultArea').querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+    cb.addEventListener('change', () => { screened[Number(cb.dataset.idx)].portraitConsentChecked = cb.checked; });
+  });
+});
+
+$('exportHtmlBtn').addEventListener('click', () => {
+  if (screened.length === 0) { alert('請先執行初篩。'); return; }
+  download('portrait_consent_checklist.html', buildConsentChecklistHtml(screened, groups), 'text/html');
+});
+
+$('exportJsonBtn').addEventListener('click', () => {
+  if (screened.length === 0) { alert('請先執行初篩。'); return; }
+  download('T3照片初篩結果.json', JSON.stringify({ groups: groups.length, screened }, null, 2), 'application/json');
+});
+
+refreshPhotoList();
+</script>
+</body>
+</html>

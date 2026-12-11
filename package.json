@@ -1,0 +1,9 @@
+{
+  "name": "ltc-t3-photo-screener",
+  "version": "1.0.0",
+  "description": "T3 活動照片本機初篩、時間分組與肖像權遮蔽檢核工具（離線執行、不建立人臉辨識資料庫）",
+  "type": "module",
+  "scripts": {
+    "demo": "node scripts/runDemo.js"
+  }
+}

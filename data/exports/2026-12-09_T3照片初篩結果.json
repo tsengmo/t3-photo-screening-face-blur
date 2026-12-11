@@ -1,0 +1,77 @@
+{
+  "groups": 2,
+  "screened": [
+    {
+      "filename": "IMG_001.jpg",
+      "capturedAt": "2026-12-09T09:35:00",
+      "sizeBytes": 1842000,
+      "sharpnessScore": 82,
+      "eyesClosedDetected": false,
+      "contentHash": "e6dd2d63b7e47f5bb7480aa9440f6fad",
+      "screeningStatus": "保留（初篩通過）",
+      "autoBlurApplied": true,
+      "portraitConsentChecked": false,
+      "reviewer": ""
+    },
+    {
+      "filename": "IMG_002.jpg",
+      "capturedAt": "2026-12-09T09:36:10",
+      "sizeBytes": 1842000,
+      "sharpnessScore": 82,
+      "eyesClosedDetected": false,
+      "contentHash": "dup_001",
+      "screeningStatus": "保留（初篩通過）",
+      "autoBlurApplied": true,
+      "portraitConsentChecked": false,
+      "reviewer": ""
+    },
+    {
+      "filename": "IMG_002_copy.jpg",
+      "capturedAt": "2026-12-09T09:36:15",
+      "sizeBytes": 1842000,
+      "sharpnessScore": 82,
+      "eyesClosedDetected": false,
+      "contentHash": "dup_001",
+      "screeningStatus": "建議剔除（重複照片）",
+      "autoBlurApplied": true,
+      "portraitConsentChecked": false,
+      "reviewer": ""
+    },
+    {
+      "filename": "IMG_003.jpg",
+      "capturedAt": "2026-12-09T09:42:00",
+      "sizeBytes": 1520000,
+      "sharpnessScore": 22,
+      "eyesClosedDetected": false,
+      "contentHash": "87cef6da6db15273eb0186ce913ec18f",
+      "screeningStatus": "建議剔除（影像模糊(清晰度 22)）",
+      "autoBlurApplied": true,
+      "portraitConsentChecked": false,
+      "reviewer": ""
+    },
+    {
+      "filename": "IMG_004.jpg",
+      "capturedAt": "2026-12-09T14:20:00",
+      "sizeBytes": 1910000,
+      "sharpnessScore": 76,
+      "eyesClosedDetected": true,
+      "contentHash": "8a052d69b20ed6c9c8b73f792d59decc",
+      "screeningStatus": "建議剔除（疑似閉眼）",
+      "autoBlurApplied": true,
+      "portraitConsentChecked": false,
+      "reviewer": ""
+    },
+    {
+      "filename": "IMG_005.jpg",
+      "capturedAt": "2026-12-09T14:25:00",
+      "sizeBytes": 2050000,
+      "sharpnessScore": 91,
+      "eyesClosedDetected": false,
+      "contentHash": "8dc0b8058389ed3d59cef467742208be",
+      "screeningStatus": "保留（初篩通過）",
+      "autoBlurApplied": true,
+      "portraitConsentChecked": false,
+      "reviewer": ""
+    }
+  ]
+}
