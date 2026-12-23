@@ -59,3 +59,8 @@ node scripts/runDemo.js
 - **不建立人臉辨識資料庫**：不儲存人臉特徵或比對身分，避免生物特徵個資風險；重複偵測僅使用檔案內容雜湊。
 - **臉部遮蔽預設開啟**：對外發布版本預設執行臉部遮蔽（`autoBlurApplied: true`）。
 - **人工最終把關**：初篩結果僅為建議，肖像權同意（`portraitConsentChecked`）預設為未勾選，須由社工依紙本肖像權同意書逐張人工勾選確認後才可公開；未通過初篩的照片在清單中無法勾選。
+
+## 展示與下載
+
+- 線上展示（GitHub Pages）：https://tsengmo.github.io/t3-photo-screening-face-blur/
+- 下載最新版（APK／EXE）：https://github.com/tsengmo/t3-photo-screening-face-blur/releases/latest
